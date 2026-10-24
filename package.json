@@ -1,0 +1,21 @@
+{
+  "name": "pixel-desk-friends",
+  "version": "0.1.0",
+  "description": "맥 바탕화면을 걸어다니는 픽셀 친구 — 딴짓하면 잔소리하는 엄마 + 바탕화면 치워주는 냥멍",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node check.js selftest"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/effecdi/pixel-desk-friends"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

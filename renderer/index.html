@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Galmuri;src:url(fonts/Galmuri11-Bold.woff2) format('woff2');font-weight:700}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;user-select:none;-webkit-user-select:none}
+canvas.actor{position:absolute;left:0;top:0;z-index:15;image-rendering:pixelated;filter:drop-shadow(0 6px 0 rgba(0,0,0,.18));cursor:grab}
+canvas.actor.dragging{cursor:grabbing;filter:drop-shadow(0 10px 0 rgba(0,0,0,.25))}
+.bub{position:absolute;left:0;top:0;display:none;background:#fff;border:4px solid #17171f;padding:12px 18px;font-family:Galmuri;font-weight:700;font-size:20px;color:#17171f;white-space:nowrap;box-shadow:5px 5px 0 #17171f;z-index:20}
+.bub:after{content:"";position:absolute;left:40px;bottom:-22px;border:11px solid transparent;border-top:11px solid #17171f}
+.bub.shout{background:#ffd84a;animation:shake .12s infinite}
+@keyframes shake{0%{margin-left:-3px}50%{margin-left:3px}100%{margin-left:-3px}}
+#cover{position:absolute;display:none;z-index:10;background:repeating-linear-gradient(45deg,#2b2d3a 0 28px,#3a3d4e 28px 56px);border:6px solid #17171f;
+  align-items:center;justify-content:center;flex-direction:column;gap:22px;font-family:Galmuri;font-weight:700;color:#ffd84a;font-size:44px;text-shadow:4px 4px 0 #17171f}
+#cover button{font-family:Galmuri;font-weight:700;font-size:24px;padding:12px 22px;background:#fff;border:4px solid #17171f;box-shadow:5px 5px 0 #17171f;cursor:pointer}
+.ficon{position:absolute;left:0;top:0;width:96px;text-align:center;font:500 13px -apple-system,"Apple SD Gothic Neo",sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);z-index:5}
+.ficon img{width:64px;height:64px;object-fit:contain;display:block;margin:0 auto 3px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.ficon span{display:block;line-height:1.25;max-height:33px;overflow:hidden;word-break:break-all;padding:0 2px}
+.ficon i{position:absolute;right:6px;top:-6px;min-width:28px;height:28px;border-radius:14px;background:#ff3b30;color:#fff;font:700 15px/28px -apple-system,sans-serif;font-style:normal;text-shadow:none;display:none}
+.spark{position:absolute;left:0;top:0;font-family:Galmuri;font-size:34px;color:#ffd84a;text-shadow:3px 3px 0 #17171f;display:none;z-index:20}
+</style></head><body>
+<div id="icons"></div>
+<div id="cover"><div>가림막 작동 중</div><button id="ok">알았어 일할게 😇</button></div>
+<div class="spark" id="s1">✦</div><div class="spark" id="s2">✧</div>
+<script src="chars.js"></script>
+<script>
+const PET_SCALE = 3, W = innerWidth, H = innerHeight, $ = id => document.getElementById(id);
+const ease = k => (k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------- 배우 (엄마·고양이·강아지) ----------
+function Actor(kind, x, y) {
+  const SCALE = PET_SCALE;
+  const ch = PixelChars[kind], c = document.createElement('canvas');
+  c.width = ch.W * SCALE; c.height = ch.H * SCALE; c.className = 'actor'; document.body.appendChild(c);
+  const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  const b = document.createElement('div'); b.className = 'bub'; document.body.appendChild(b);
+  const a = { kind, ch, c, b, x, y, anim: 'idle', flip: false, path: null, sayUntil: 0, carry: null, last: '', visible: true };
+  a.w = c.width; a.h = c.height;
+  a.walkTo = (tx, ty, ms) => new Promise(res => { a.path = { fx: a.x, fy: a.y, tx, ty, t0: performance.now(), ms: ms || Math.max(500, Math.hypot(tx - a.x, ty - a.y) * 2.2), res }; a.flip = tx < a.x; });
+  a.say = (text, ms = 2500, shout = false) => { b.textContent = text; b.classList.toggle('shout', shout); a.sayUntil = performance.now() + ms; };
+  a.hush = () => { a.sayUntil = 0; };
+  a.draw = (t) => {
+    if (a.path) {
+      const p = a.path, k = Math.min(1, (t - p.t0) / p.ms), e = ease(k);
+      a.x = p.fx + (p.tx - p.fx) * e; a.y = p.fy + (p.ty - p.fy) * e;
+      if (k >= 1) { a.path = null; p.res(); }
+    }
+    const anim = a.path ? (a.carry ? 'carry' : 'walk') : a.anim;
+    const fr = ch.FRAMES[anim] || ch.FRAMES.idle, fps = a.path ? 10 : anim === 'idle' ? 3 : 5;
+    const i = Math.floor(t / 1000 * fps) % fr.length, key = anim + i + a.flip;
+    if (key !== a.last) { ctx.clearRect(0, 0, c.width, c.height); PixelChars.draw(ctx, ch, fr[i], 0, 0, SCALE, a.flip); a.last = key; }
+    const bob = a.path ? (Math.floor(t / 100) % 2) * SCALE : 0;
+    c.style.display = a.visible ? 'block' : 'none';
+    c.style.transform = `translate(${Math.round(a.x)}px,${Math.round(a.y + bob)}px)`;
+    const show = a.visible && t < a.sayUntil;
+    b.style.display = show ? 'block' : 'none';
+    if (show) b.style.transform = `translate(${Math.round(Math.min(W - b.offsetWidth - 10, Math.max(10, a.x + a.w / 2 - 50)))}px,${Math.round(Math.max(4, a.y - b.offsetHeight - 26))}px)`;
+    if (a.carry) { // 입에 물고 가는 파일 (입 위치: 9번째 줄 가운데)
+      a.carry.style.transformOrigin = '50% 0';
+      a.carry.style.transform = `translate(${a.x + a.w / 2 - 48}px,${a.y + 9 * SCALE + bob}px) scale(.42)`;
+    }
+    if (a.zz) { a.zz.style.display = a.visible && a.anim === 'sleep' && !a.path ? 'block' : 'none'; a.zz.style.transform = `translate(${a.x + a.w - 10}px,${a.y - 30 - (Math.floor(t / 600) % 2) * 8}px)`; }
+  };
+  return a;
+}
+
+// ---------- 소품 (강아지 집·고양이 쿠션) ----------
+function prop(kind) {
+  const ch = PixelChars[kind], c = document.createElement('canvas');
+  c.width = ch.W * PET_SCALE; c.height = ch.H * PET_SCALE; c.className = 'actor'; c.style.zIndex = 4;
+  const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; PixelChars.draw(ctx, ch, ch.rows, 0, 0, PET_SCALE);
+  document.body.insertBefore(c, document.body.firstChild); return { c, w: c.width, h: c.height, x: 0, y: 0 };
+}
+function zzz() { const z = document.createElement('div'); z.className = 'spark'; z.style.fontSize = '15px'; z.style.color = '#fff'; z.textContent = 'z Z'; document.body.appendChild(z); return z; }
+
+const HOME = { x: W - 140, y: H - 90 };
+const house = prop('house'), cushion = prop('cushion');
+const peek = prop('dogPeek'); peek.c.style.zIndex = 5; peek.c.style.pointerEvents = 'none';
+const mom = Actor('mom', HOME.x, HOME.y);
+const cat = Actor('cat', 0, 0);
+const dog = Actor('dog', 0, 0); dog.visible = false;
+cat.zz = zzz(); const houseZ = zzz();
+const actors = [mom, cat, dog];
+let nagOn = true, petsOn = true, meeting = false, cleaning = false, nagging = false, sparkOn = null;
+
+function frame(t) { actors.forEach(a => a.draw(t)); sparkle(t); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+function sparkle(t) {
+  [['s1', -40, 10], ['s2', 1, 60]].forEach(([id, dx, dy], i) => { const e = $(id);
+    const on = sparkOn && Math.floor(t / 250 + i) % 2; e.style.display = on ? 'block' : 'none';
+    if (on) e.style.transform = `translate(${sparkOn.x + (dx > 0 ? sparkOn.w + 10 : dx)}px,${sparkOn.y + dy}px)`; });
+}
+
+function placeHomes() {
+  house.c.style.transform = `translate(${house.x}px,${house.y}px)`; cushion.c.style.transform = `translate(${cushion.x}px,${cushion.y}px)`;
+  houseZ.style.transform = `translate(${house.x + house.w - 10}px,${house.y - 22}px)`;
+  peek.x = house.x + 6 * PET_SCALE; peek.y = house.y + (21 - 1 - 8) * PET_SCALE; peek.c.style.transform = `translate(${peek.x}px,${peek.y}px)`;
+}
+const catBed = () => ({ x: cushion.x + (cushion.w - cat.w) / 2, y: cushion.y - cat.h + 4 * PET_SCALE });
+const dogDoor = () => ({ x: house.x + (house.w - dog.w) / 2, y: house.y + house.h - dog.h + 4 * PET_SCALE });
+const showPeek = on => { peek.c.style.display = on && petsOn ? 'block' : 'none'; };
+function petsRest() {
+  placeHomes();
+  const b = catBed(); cat.x = b.x; cat.y = b.y; cat.anim = 'sleep'; cat.flip = false; cat.visible = petsOn;
+  dog.visible = false; showPeek(true); houseZ.style.display = petsOn ? 'block' : 'none';
+  house.c.style.display = cushion.c.style.display = petsOn ? 'block' : 'none';
+}
+const momRest = () => { mom.visible = nagOn && !meeting; };
+
+buddy.on('positions', p => {
+  HOME.x = p.mom.x; HOME.y = p.mom.y; if (!nagging) { mom.x = HOME.x; mom.y = HOME.y; }
+  house.x = p.house.x; house.y = p.house.y; cushion.x = p.cushion.x; cushion.y = p.cushion.y;
+  if (!cleaning) petsRest();
+});
+buddy.on('enabled', e => { nagOn = e.nag; petsOn = e.pets; momRest(); if (!cleaning) petsRest(); });
+buddy.on('meeting', m => { meeting = m; momRest(); });
+buddy.on('say', text => { const a = petsOn ? cat : mom; a.say(text, 3000); });
+
+// ---------- 마우스: 캐릭터 위에서만 클릭·드래그 받기 (나머지는 뒤 화면으로 통과) ----------
+let over = false, drag = null;
+const hittable = () => [...document.querySelectorAll('canvas.actor, #cover button')].filter(el => el.style.display !== 'none' && el.style.pointerEvents !== 'none');
+addEventListener('mousemove', e => {
+  if (drag) { drag.move(e.clientX - drag.sx, e.clientY - drag.sy); drag.moved = drag.moved || Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4; return; }
+  const hit = hittable().some(el => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+  if (hit !== over) { over = hit; buddy.mouse(hit); }
+});
+buddy.on('cursor', ({ x, y }) => {
+  if (drag) return;
+  const hit = hittable().some(el => { const r = el.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+  if (hit !== over) { over = hit; buddy.mouse(hit); }
+});
+const clampX = x => Math.max(0, Math.min(W - 40, x)), clampY = y => Math.max(0, Math.min(H - 30, y));
+function draggable(el, getPos, setPos, onClick, canDrag) {
+  el.addEventListener('mousedown', e => {
+    if (e.button !== 0 || (canDrag && !canDrag())) return;
+    const p0 = getPos();
+    drag = { sx: e.clientX, sy: e.clientY, moved: false, move: (dx, dy) => setPos(clampX(p0.x + dx), clampY(p0.y + dy)) };
+    el.classList.add('dragging');
+    const up = () => {
+      removeEventListener('mouseup', up); el.classList.remove('dragging');
+      const d = drag; drag = null;
+      if (d.moved) buddy.savePositions({ mom: { x: HOME.x, y: HOME.y }, house: { x: house.x, y: house.y }, cushion: { x: cushion.x, y: cushion.y } });
+      else if (onClick) onClick();
+    };
+    addEventListener('mouseup', up);
+  });
+}
+const momLines = ['일은 잘 돼가?', '물 좀 마셔~', '허리 펴!', '밥은 먹었니?', '엄마 여기 있다~'];
+draggable(mom.c, () => ({ x: mom.x, y: mom.y }), (x, y) => { mom.x = HOME.x = x; mom.y = HOME.y = y; },
+  () => mom.say(momLines[Math.floor(Math.random() * momLines.length)]), () => !nagging);
+draggable(house.c, () => ({ x: house.x, y: house.y }), (x, y) => { house.x = x; house.y = y; placeHomes(); },
+  () => { if (!cleaning) dog.say('…쿨쿨 (멍)', 1500); }, () => !cleaning);
+const moveCushion = (x, y) => { cushion.x = x; cushion.y = y; placeHomes(); if (!cleaning) { const b = catBed(); cat.x = b.x; cat.y = b.y; } };
+draggable(cushion.c, () => ({ x: cushion.x, y: cushion.y }), moveCushion, null, () => !cleaning);
+draggable(cat.c, () => ({ x: cushion.x, y: cushion.y }), moveCushion, () => { if (!cleaning) cat.say('냥… 5분만…', 1500); }, () => !cleaning);
+
+// ---------- 잔소리 엄마 ----------
+const SITE_NAME = { 'youtube': '유튜브', 'instagram': '인스타', 'netflix': '넷플릭스', 'tiktok': '틱톡', 'twitch': '트위치', 'x.com': '트위터', 'twitter': '트위터', 'chzzk': '치지직', 'soop': '숲', 'comic.naver': '웹툰', 'coupang': '쇼핑', 'steam': '게임', 'league': '게임', 'kakaotalk': '카톡' };
+const nameOf = hit => { const h = String(hit || '').toLowerCase(); const k = Object.keys(SITE_NAME).find(k => h.includes(k)); return k ? SITE_NAME[k] : '딴짓'; };
+buddy.on('nag', async ({ level, bounds, hit }) => {
+  if (!nagOn) return;
+  nagging = true;
+  const tb = bounds || { x: W / 2 - 400, y: H / 2 - 300, w: 800, h: 600 };
+  const spot = { x: Math.max(10, Math.min(W - mom.w - 10, tb.x + 40)), y: Math.max(10, Math.min(H - mom.h - 10, tb.y + tb.h - mom.h + 20)) };
+  const what = nameOf(hit);
+  mom.anim = 'idle';
+  if (level === 1) {
+    mom.say('!', 700); await wait(600);
+    await mom.walkTo(spot.x, spot.y);
+    mom.flip = false; mom.anim = 'talk'; mom.say(`지금 ${what} 볼 시간 아니잖아~`, 4500);
+  } else if (level === 2) {
+    if (mom.path) await wait(1200);
+    mom.anim = 'shout'; mom.say(`아까부터 계속 ${what}만 보고 있잖아!!`, 4500, true);
+  } else if (level === 3) {
+    const cv = $('cover'); Object.assign(cv.style, { left: tb.x + 'px', top: tb.y + 'px', width: tb.w + 'px', height: tb.h + 'px', display: 'flex' });
+    mom.anim = 'shout'; mom.say('그만! 엄마가 가려버린다!!', 5000, true);
+  }
+});
+$('ok').addEventListener('click', async () => { $('cover').style.display = 'none'; buddy.dismissCover(); mom.anim = 'idle'; mom.say('5분만 더 봐준다', 2500); await wait(2500); await mom.walkTo(HOME.x, HOME.y); nagging = false; });
+buddy.on('praise', async ({ wasLevel }) => {
+  $('cover').style.display = 'none';
+  if (wasLevel) { mom.anim = 'dance'; mom.say('그렇지~ 계속 해 ✨', 3000); sparkOn = mom; await wait(3000); sparkOn = null; }
+  mom.hush(); mom.anim = 'idle'; await mom.walkTo(HOME.x, HOME.y); mom.flip = false; nagging = false;
+});
+
+// ---------- 바탕화면 아이콘 (데모: 직접 그림 / 실제: Finder 아이콘 자리에 숨겨둔 복사본) ----------
+const icons = new Map();
+buddy.on('icons', list => {
+  $('icons').innerHTML = ''; icons.clear();
+  list.forEach(f => {
+    const el = document.createElement('div'); el.className = 'ficon';
+    el.innerHTML = `<img src="${f.img}"><span></span><i></i>`; el.querySelector('span').textContent = f.label;
+    el.style.transform = `translate(${f.x}px,${f.y}px)`; el.style.display = f.hidden ? 'none' : 'block';
+    $('icons').appendChild(el); icons.set(f.name, { ...f, el });
+  });
+});
+
+// ---------- 청소 냥멍 ----------
+buddy.on('clean-run', async ({ items, folders, total }) => {
+  cleaning = true;
+  house.c.style.display = cushion.c.style.display = 'block';
+  // 고양이는 쿠션에서 일어나고, 강아지는 집에서 나옴
+  cat.visible = true; cat.anim = 'idle'; cat.say('냥? 청소 시간이다냥 🧹', 1800);
+  const d = dogDoor(); showPeek(false); dog.x = d.x; dog.y = d.y; dog.visible = true; dog.anim = 'idle'; houseZ.style.display = 'none';
+  await dog.walkTo(d.x, d.y + 40, 600); dog.say('멍! 나도 할래', 1600);
+  Object.values(folders).forEach(fn => { const f = icons.get(fn); if (f) { f.el.style.display = 'block'; f.n = 0; } });
+  await wait(1300);
+  const queue = [...items];
+  const worker = async (a) => {
+    while (queue.length) {
+      queue.sort((p, q) => { const P = icons.get(p.name), Q = icons.get(q.name); if (!P || !Q) return 0; return Math.hypot(P.x - a.x, P.y - a.y) - Math.hypot(Q.x - a.x, Q.y - a.y); });
+      const it = queue.shift(), ic = icons.get(it.name), fo = icons.get(folders[it.cat]);
+      if (!ic || !fo) { buddy.moveOne(it.name, it.cat); continue; }
+      await a.walkTo(Math.max(0, ic.x + 48 - a.w / 2), Math.max(0, ic.y + 40 - 9 * PET_SCALE));
+      if (ic.real) { ic.el.style.display = 'block'; buddy.moveOne(it.name, it.cat); } // 실제: 무는 순간 진짜 파일 이동 → Finder 아이콘 사라짐
+      a.carry = ic.el; ic.el.style.zIndex = 21; ic.el.querySelector('span').style.visibility = 'hidden';
+      await a.walkTo(Math.max(0, fo.x + 48 - a.w / 2), Math.max(0, fo.y + 70));
+      a.carry = null; ic.el.style.display = 'none';
+      if (!ic.real) buddy.moveOne(it.name, it.cat);
+      fo.n++; const badge = fo.el.querySelector('i'); badge.style.display = 'block'; badge.textContent = fo.n;
+      fo.el.animate([{ transform: `translate(${fo.x}px,${fo.y}px) scale(1.2)` }, { transform: `translate(${fo.x}px,${fo.y}px) scale(1)` }], { duration: 220 });
+    }
+  };
+  await Promise.all([worker(cat), worker(dog)]);
+  buddy.cleanFinished();
+  const mid = { x: Math.max(80, (house.x + cushion.x) / 2), y: Math.max(140, house.y - 120) };
+  await Promise.all([cat.walkTo(mid.x - 70, mid.y), dog.walkTo(mid.x + 50, mid.y)]);
+  cat.flip = false; dog.flip = true; cat.anim = dog.anim = 'dance';
+  cat.say(`끝! ${total || items.length}개 정리했다냥 ✨`, 3500); setTimeout(() => dog.say('되돌리기도 돼 멍!', 2600), 1200);
+  sparkOn = cat; await wait(3800); sparkOn = null;
+  setTimeout(() => icons.forEach(f => { if (f.overlay) f.el.style.display = 'none'; }), 1500);
+  // 각자 집으로
+  cat.anim = dog.anim = 'idle';
+  const b = catBed(), dd = dogDoor();
+  await Promise.all([cat.walkTo(b.x, b.y).then(() => { cat.flip = false; cat.anim = 'sleep'; }),
+    dog.walkTo(dd.x, dd.y + 40).then(() => dog.walkTo(dd.x, dd.y, 400)).then(() => { dog.visible = false; showPeek(true); houseZ.style.display = 'block'; })]);
+  cleaning = false;
+  petsRest();
+});
+</script></body></html>
