@@ -146,8 +146,13 @@ function draggable(el, getPos, setPos, onClick, canDrag) {
   });
 }
 const momLines = ['일은 잘 돼가?', '물 좀 마셔~', '허리 펴!', '밥은 먹었니?', '엄마 여기 있다~'];
-draggable(mom.c, () => ({ x: mom.x, y: mom.y }), (x, y) => { mom.x = HOME.x = x; mom.y = HOME.y = y; },
-  () => mom.say(momLines[Math.floor(Math.random() * momLines.length)]), () => !nagging);
+draggable(mom.c, () => ({ x: mom.x, y: mom.y }), (x, y) => {
+    if (nagging) { // 잔소리 중에 엄마를 끌어오면 5분 봐줌
+      nagging = false; $('cover').style.display = 'none'; buddy.dismissCover(); mom.anim = 'idle'; mom.say('알았어 알았어~ 5분만이다', 2500);
+    }
+    mom.path = null; mom.x = HOME.x = x; mom.y = HOME.y = y;
+  },
+  () => mom.say(momLines[Math.floor(Math.random() * momLines.length)]));
 draggable(house.c, () => ({ x: house.x, y: house.y }), (x, y) => { house.x = x; house.y = y; placeHomes(); },
   () => { if (!cleaning) dog.say('…쿨쿨 (멍)', 1500); }, () => !cleaning);
 const moveCushion = (x, y) => { cushion.x = x; cushion.y = y; placeHomes(); if (!cleaning) { const b = catBed(); cat.x = b.x; cat.y = b.y; } };

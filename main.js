@@ -152,7 +152,8 @@ function createWindow() {
     if (!win || win.isDestroyed()) return;
     const p = screen.getCursorScreenPoint(), key = p.x + ',' + p.y;
     if (key === last) return; last = key;
-    send('cursor', { x: p.x - wa.x, y: p.y - wa.y });
+    const b = win.getBounds(); // 화면 해상도가 바뀌어도 맞게 현재 창 위치 기준
+    send('cursor', { x: p.x - b.x, y: p.y - b.y });
   }, 50);
 }
 function defaultPositions() {
@@ -160,7 +161,11 @@ function defaultPositions() {
   return { mom: { x: wa.width - 140, y: wa.height - 90 }, house: { x: wa.width - 420, y: wa.height - 75 }, cushion: { x: wa.width - 270, y: wa.height - 36 } };
 }
 function pushState() {
-  const p = { ...defaultPositions(), ...(DEMO && cfg.demo.positions || {}), ...(cfg.positions || {}) };
+  const wa = screen.getPrimaryDisplay().workArea;
+  const raw = { ...defaultPositions(), ...(DEMO && cfg.demo.positions || {}), ...(cfg.positions || {}) };
+  // 해상도가 바뀌어 화면 밖으로 나간 위치는 화면 안으로 당겨옴
+  const clamp = q => ({ x: Math.max(0, Math.min(wa.width - 80, q.x)), y: Math.max(0, Math.min(wa.height - 70, q.y)) });
+  const p = { mom: clamp(raw.mom), house: clamp(raw.house), cushion: clamp(raw.cushion) };
   send('positions', p);
   send('enabled', { nag: cfg.nag, pets: cfg.pets });
   if (DEMO) sendDemoIcons();
@@ -254,10 +259,21 @@ function watchCommands() {
   }, 300);
 }
 
+// 해상도·모니터가 바뀌면 캐릭터 창을 새 화면 크기에 다시 맞춤
+function refitWindow() {
+  if (!win || win.isDestroyed()) return;
+  const wa = screen.getPrimaryDisplay().workArea, b = win.getBounds();
+  if (b.x === wa.x && b.y === wa.y && b.width === wa.width && b.height === wa.height) return;
+  win.setBounds(wa);
+  win.webContents.reload(); // 다시 그리면서 위치도 새 화면 기준으로
+}
+
 app.whenReady().then(() => {
   if (app.dock) app.dock.hide();
   if (!fs.existsSync(CFG_PATH)) { fs.mkdirSync(path.dirname(CFG_PATH), { recursive: true }); saveCfg(); }
   createWindow();
+  ['display-metrics-changed', 'display-added', 'display-removed'].forEach(ev => screen.on(ev, () => setTimeout(refitWindow, 500)));
+  setInterval(refitWindow, 5000); // 놓친 변경 대비
   tray = new Tray(trayIcon());
   tray.setToolTip('픽셀 데스크 친구');
   buildMenu();
