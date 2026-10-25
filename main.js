@@ -210,6 +210,17 @@ ipcMain.on('mouse', (_e, over) => win && win.setIgnoreMouseEvents(!over, { forwa
 ipcMain.on('dismiss-cover', () => { state.snoozeUntil = Date.now() + 5 * 60 * 1000; state.distractedSince = 0; state.level = 0; });
 ipcMain.on('move-one', (_e, { name, cat }) => moveOne(name, cat));
 ipcMain.on('clean-finished', () => finishClean());
+// 캐릭터 우클릭 메뉴: 메뉴바 아이콘을 못 찾아도 여기서 숨기기·종료 가능
+ipcMain.on('context-menu', (_e, who) => {
+  const setEnabled = (k, v) => { cfg[k] = v; saveCfg(); buildMenu(); send('enabled', { nag: cfg.nag, pets: cfg.pets }); };
+  Menu.buildFromTemplate([
+    ...(who === 'mom' ? [{ label: '엄마 숨기기', click: () => setEnabled('nag', false) }] : [{ label: '냥멍 숨기기', click: () => setEnabled('pets', false) }]),
+    ...(who !== 'mom' ? [{ label: '청소해줘 🧹', click: () => startClean() }] : []),
+    { type: 'separator' },
+    { label: '설정…', click: openSettings },
+    { label: '종료 (바탕화면에서 없애기)', click: () => app.quit() },
+  ]).popup({ window: win });
+});
 ipcMain.on('save-positions', (_e, p) => { cfg.positions = { ...(cfg.positions || {}), ...p }; saveCfg(); });
 
 // ---------- 설정 창 ↔ 메인 ----------
@@ -225,6 +236,7 @@ ipcMain.handle('cfg:preview-clean', () => lib.planClean(DESKTOP, cfg.clean));
 ipcMain.handle('cfg:reset-positions', () => { cfg.positions = null; saveCfg(); pushState(); return true; });
 ipcMain.handle('cfg:autostart', (_e, on) => lib.setAutostart(on, __dirname, process.execPath));
 ipcMain.handle('cfg:open', (_e, which) => shell.showItemInFolder(which === 'config' ? CFG_PATH : path.join(DESKTOP, cfg.clean.folderName)));
+ipcMain.handle('cfg:quit', () => { setTimeout(() => app.quit(), 100); return true; });
 ipcMain.handle('cfg:uninstall', async () => {
   const targets = lib.uninstallTargets(__dirname, app.getPath('userData'));
   const r = await dialog.showMessageBox(settingsWin, {
@@ -267,6 +279,11 @@ function refitWindow() {
   win.setBounds(wa);
   win.webContents.reload(); // 다시 그리면서 위치도 새 화면 기준으로
 }
+
+// 이미 켜져 있는데 또 실행하면(npm start 두 번) 캐릭터를 겹쳐 띄우지 않고 설정 창을 열어줌
+// → 메뉴바 아이콘을 못 찾을 때도 터미널에서 npm start 한 번이면 설정으로 들어갈 수 있음
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+else app.on('second-instance', () => { cfg.nag = true; cfg.pets = true; saveCfg(); buildMenu(); send('enabled', { nag: cfg.nag, pets: cfg.pets }); openSettings(); });
 
 app.whenReady().then(() => {
   if (app.dock) app.dock.hide();

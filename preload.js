@@ -6,4 +6,5 @@ contextBridge.exposeInMainWorld('buddy', {
   moveOne: (name, cat) => ipcRenderer.send('move-one', { name, cat }),
   cleanFinished: () => ipcRenderer.send('clean-finished'),
   savePositions: p => ipcRenderer.send('save-positions', p),
+  contextMenu: who => ipcRenderer.send('context-menu', who),
 });

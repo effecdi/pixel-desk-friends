@@ -159,6 +159,10 @@ const moveCushion = (x, y) => { cushion.x = x; cushion.y = y; placeHomes(); if (
 draggable(cushion.c, () => ({ x: cushion.x, y: cushion.y }), moveCushion, null, () => !cleaning);
 draggable(cat.c, () => ({ x: cushion.x, y: cushion.y }), moveCushion, () => { if (!cleaning) cat.say('냥… 5분만…', 1500); }, () => !cleaning);
 
+// 우클릭 → 숨기기·종료 메뉴
+mom.c.addEventListener('contextmenu', e => { e.preventDefault(); buddy.contextMenu('mom'); });
+[house.c, cushion.c, cat.c, dog.c].forEach(c => c.addEventListener('contextmenu', e => { e.preventDefault(); buddy.contextMenu('pets'); }));
+
 // ---------- 잔소리 엄마 ----------
 const SITE_NAME = { 'youtube': '유튜브', 'instagram': '인스타', 'netflix': '넷플릭스', 'tiktok': '틱톡', 'twitch': '트위치', 'x.com': '트위터', 'twitter': '트위터', 'chzzk': '치지직', 'soop': '숲', 'comic.naver': '웹툰', 'coupang': '쇼핑', 'steam': '게임', 'league': '게임', 'kakaotalk': '카톡' };
 const nameOf = hit => { const h = String(hit || '').toLowerCase(); const k = Object.keys(SITE_NAME).find(k => h.includes(k)); return k ? SITE_NAME[k] : '딴짓'; };

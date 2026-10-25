@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld('settings', {
   autostart: on => ipcRenderer.invoke('cfg:autostart', on),
   open: which => ipcRenderer.invoke('cfg:open', which),
   uninstall: () => ipcRenderer.invoke('cfg:uninstall'),
+  quit: () => ipcRenderer.invoke('cfg:quit'),
 });
